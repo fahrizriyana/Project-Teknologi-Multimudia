@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>AR Komponen Komputer</title>
+<script src="https://cdn.jsdelivr.net/npm/aframe@1.4.2/dist/aframe.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@ar-js-org/ar.js@3.4.5/aframe/build/aframe-ar.js"></script>
+<style>
+  :root { --biru: #2456a6; --oranye: #e8791e; --teks: #1b2540; --putih: #ffffff; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000;
+    font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif; color: var(--teks); }
+  .badge { position: fixed; z-index: 10; left: 50%; transform: translateX(-50%);
+    top: calc(env(safe-area-inset-top, 0px) + 12px); max-width: 90vw; text-align: center;
+    background: var(--putih); border-radius: 18px; padding: 10px 18px;
+    font-size: 15px; font-weight: 600; box-shadow: 0 2px 10px rgba(0,0,0,.25); }
+  .badge small { display: block; font-weight: 400; font-size: 12.5px; opacity: .75; }
+  .badge.sembunyi { display: none; }
+  .badge.galat { background: #ffe3e0; }
+  #versi { position: fixed; z-index: 10; left: 10px; top: calc(env(safe-area-inset-top, 0px) + 6px);
+    font-size: 11px; color: #fff; opacity: .6; }
+  #panel { position: fixed; z-index: 10; left: 12px; right: 12px;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+    max-width: 460px; margin: 0 auto; background: var(--putih);
+    border-radius: 20px; border-left: 8px solid var(--oranye);
+    padding: 16px 18px 18px; box-shadow: 0 6px 24px rgba(0,0,0,.35);
+    transform: translateY(130%); transition: transform .25s ease; }
+  #panel.buka { transform: translateY(0); }
+  #panel h2 { margin: 0 0 6px; font-size: 20px; color: var(--biru); }
+  #panel p { margin: 0; font-size: 15px; line-height: 1.5; }
+  #tutup { margin-top: 14px; width: 100%; min-height: 44px; border: 0; border-radius: 12px;
+    background: var(--biru); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+  #tutup:focus-visible { outline: 3px solid var(--oranye); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { #panel { transition: none; } }
+</style>
+</head>
+<body>
+
+<div id="versi">Versi 2</div>
+<div id="status" class="badge">Memuat model 3D ...</div>
+<div id="petunjuk" class="badge sembunyi">Arahkan kamera ke marker
+  <small>Ketuk komponen untuk melihat fungsinya</small></div>
+
+<div id="panel" role="dialog" aria-live="polite">
+  <h2 id="judul"></h2>
+  <p id="isi"></p>
+  <button id="tutup" type="button">Tutup</button>
+</div>
+
+<a-scene embedded vr-mode-ui="enabled: false"
+         arjs="sourceType: webcam; debugUIEnabled: false;"
+         renderer="alpha: true; antialias: true"
+         cursor="rayOrigin: mouse" raycaster="objects: .klik">
+  <a-marker preset="hiro" id="marker" smooth="true" smoothCount="10" smoothTolerance="0.01" smoothThreshold="5">
+    <!--
+      src      : nama file model (harus ada di folder yang sama dengan index.html)
+      scale    : ukuran model di atas marker (model asli lebar +-2,4 unit; 0,3 = +-70% lebar marker)
+      position : z = 0.1 x scale, supaya titik putar model tepat di tengah marker
+    -->
+    <a-entity id="model" class="klik" muat-model="src: komponen_pc.glb"
+              scale="0.3 0.3 0.3" position="0 0 0.03"></a-entity>
+  </a-marker>
+  <a-entity camera></a-entity>
+</a-scene>
+
+<script>
+  // Memuat file .glb dan memutar semua animasi di dalamnya (putaran model + kipas)
+  AFRAME.registerComponent("muat-model", {
+    schema: { src: { type: "string" } },
+    init: function () {
+      var self = this, el = this.el, THREE = AFRAME.THREE;
+      if (!THREE.GLTFLoader) {
+        el.emit("model-error", { pesan: "GLTFLoader tidak tersedia di versi A-Frame ini." });
+        return;
+      }
+      new THREE.GLTFLoader().load(this.data.src, function (gltf) {
+        el.setObject3D("mesh", gltf.scene);
+        if (gltf.animations && gltf.animations.length) {
+          self.mixer = new THREE.AnimationMixer(gltf.scene);
+          gltf.animations.forEach(function (a) { self.mixer.clipAction(a).play(); });
+        }
+        el.emit("model-loaded");
+      }, undefined, function (err) {
+        el.emit("model-error", { pesan: (err && err.message) ? err.message : String(err) });
+      });
+    },
+    tick: function (t, dt) { if (this.mixer) this.mixer.update(dt / 1000); }
+  });
+
+  // Nama kunci = nama Empty grup di Blender (Grup_<nama>), tertulis sama di file .glb
+  var INFO = {
+    Grup_Casing_PC: ["Casing PC", "Rumah dan pelindung semua komponen. Mengatur aliran udara dan menahan debu. Panel kaca membuat isinya terlihat."],
+    Grup_Motherboard: ["Motherboard", "Papan induk yang menghubungkan semua komponen. CPU, RAM, GPU, dan penyimpanan saling berkomunikasi lewat sini."],
+    Grup_GPU: ["GPU / VGA", "Kartu grafis. Memproses gambar, video, dan game, lalu mengirim tampilannya ke monitor."],
+    Grup_Air_Cooler_Tower: ["Air Cooler (Tower)", "Pendingin udara. Pipa tembaga menyalurkan panas CPU ke sirip aluminium, lalu kipas membuangnya."],
+    Grup_AIO_240: ["AIO Liquid Cooler 240", "Pendingin cair all-in-one. Cairan mengalir dari pompa ke radiator 240 mm untuk membuang panas CPU."],
+    Grup_PSU: ["Power Supply (PSU)", "Mengubah listrik AC dari stopkontak menjadi arus DC yang aman untuk semua komponen."],
+    Grup_Storage: ["Penyimpanan", "Tempat menyimpan data. HDD memakai piringan magnetik (murah dan besar), SSD SATA lebih cepat, SSD M.2 NVMe paling cepat."],
+    Grup_CPU: ["CPU", "Prosesor, otak komputer. Menjalankan instruksi program dan mengatur kerja komponen lain."],
+    Grup_RAM_DDR4: ["RAM DDR4", "Memori sementara untuk data yang sedang dipakai. Makin besar RAM, makin lancar multitasking. Datanya hilang saat komputer mati."],
+    Grup_Kipas_Casing: ["Kipas Casing", "Memasukkan udara dingin dan membuang udara panas supaya suhu di dalam casing stabil."]
+  };
+
+  var $ = function (id) { return document.getElementById(id); };
+  var panel = $("panel");
+
+  function tampilkan(kunci) {
+    $("judul").textContent = INFO[kunci][0];
+    $("isi").textContent = INFO[kunci][1];
+    panel.classList.add("buka");
+  }
+
+  // Ketuk model: telusuri induk dari bagian yang tersentuh sampai ketemu grup komponen
+  $("model").addEventListener("click", function (e) {
+    var o = e.detail && e.detail.intersection && e.detail.intersection.object;
+    while (o) {
+      var nama = (o.name || "").replace(/\.\d+$/, "");
+      if (INFO[nama]) { tampilkan(nama); return; }
+      o = o.parent;
+    }
+  });
+
+  $("tutup").addEventListener("click", function () { panel.classList.remove("buka"); });
+
+  $("model").addEventListener("model-loaded", function () {
+    $("status").classList.add("sembunyi");
+    $("petunjuk").classList.remove("sembunyi");
+    try { document.querySelector("a-scene").components.raycaster.refreshObjects(); } catch (err) {}
+  });
+
+  $("model").addEventListener("model-error", function (e) {
+    var s = $("status");
+    s.classList.add("galat");
+    s.textContent = "Model gagal dimuat: " + ((e.detail && e.detail.pesan) || "penyebab tidak diketahui");
+  });
+
+  $("marker").addEventListener("markerFound", function () { $("petunjuk").classList.add("sembunyi"); });
+  $("marker").addEventListener("markerLost", function () {
+    if ($("status").classList.contains("sembunyi")) $("petunjuk").classList.remove("sembunyi");
+  });
+</script>
+</body>
+</html>
